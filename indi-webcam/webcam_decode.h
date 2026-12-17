@@ -21,6 +21,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #pragma once
 
+#include <string>
+
 extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
@@ -42,5 +44,12 @@ namespace webcam_io
  * no packet ready yet.
  */
 int readVideoFrame(AVFormatContext *format, AVCodecContext *codec, int videoStream, AVFrame *frame);
+
+/**
+ * Returns @p text with the user name and password of every URL in it replaced by
+ * three asterisks, so stream addresses can be logged: "user:secret@" in
+ * "rtsp://user:secret@host/stream" becomes "***@".
+ */
+std::string maskCredentials(const std::string &text);
 
 }

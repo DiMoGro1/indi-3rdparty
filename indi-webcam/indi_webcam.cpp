@@ -82,7 +82,7 @@ void logDevices(void *ptr, int level, const char *fmt, va_list vargs)
     else
     {
         if(av_log_get_level() >= level)
-            fprintf(stderr, "%s", lineBuffer);
+            fprintf(stderr, "%s", webcam_io::maskCredentials(lineBuffer).c_str());
     }
     if(lineBuffer)
         free(lineBuffer);
@@ -241,7 +241,8 @@ bool indi_webcam::Connect()
         connect->s = IPS_BUSY;
 
     if(videoDevice == "IP Camera")
-        DEBUGF(INDI::Logger::DBG_SESSION, "Trying to connect to IP Camera at: %s", url.c_str());
+        DEBUGF(INDI::Logger::DBG_SESSION, "Trying to connect to IP Camera at: %s",
+               webcam_io::maskCredentials(url).c_str());
     else
         DEBUGF(INDI::Logger::DBG_SESSION, "Trying to connect to: %s, on device: %s with %s at %u frames per second",
                videoSource.c_str(), videoDevice.c_str(), videoSize.c_str(), frameRate);
@@ -473,13 +474,15 @@ bool indi_webcam::ChangeOnlineSource(std::string newURL)
         return true;
     }
 
-    DEBUGF(INDI::Logger::DBG_SESSION, "Attempting to Connect: IP Camera at: %s", newURL.c_str());
+    DEBUGF(INDI::Logger::DBG_SESSION, "Attempting to Connect: IP Camera at: %s",
+           webcam_io::maskCredentials(newURL).c_str());
 
     //This is an attempt to connect, if it is already connected.  If it is not successful, it goes back to the old settings.
     if(ConnectToSource(videoDevice, videoSource, frameRate, videoSize, inputPixelFormat, newURL) == false)
     {
         DEBUG(INDI::Logger::DBG_SESSION, "Connection was NOT successful");
-        DEBUGF(INDI::Logger::DBG_SESSION, "Changing back to IP Camera at: %s", url.c_str());
+        DEBUGF(INDI::Logger::DBG_SESSION, "Changing back to IP Camera at: %s",
+               webcam_io::maskCredentials(url).c_str());
         ConnectToSource(videoDevice, videoSource, frameRate, videoSize, inputPixelFormat, url);
         if(was_streaming)
             StartStreaming();

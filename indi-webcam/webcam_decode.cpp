@@ -21,6 +21,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "webcam_decode.h"
 
+#include <regex>
+
 namespace webcam_io
 {
 
@@ -49,6 +51,12 @@ int readVideoFrame(AVFormatContext *format, AVCodecContext *codec, int videoStre
 
     av_packet_free(&packet);
     return ret;
+}
+
+std::string maskCredentials(const std::string &text)
+{
+    static const std::regex credentials("://[^/@\\s]*@");
+    return std::regex_replace(text, credentials, "://***@");
 }
 
 }

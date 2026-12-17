@@ -289,6 +289,22 @@ TEST_F(ReadVideoFrame, SkipsPacketsOfOtherStreams)
     av_frame_free(&frame);
 }
 
+TEST(MaskCredentials, HidesUserAndPassword)
+{
+    EXPECT_EQ(webcam_io::maskCredentials("rtsp://admin:secret@192.168.1.10:554/stream=0"),
+              "rtsp://***@192.168.1.10:554/stream=0");
+    EXPECT_EQ(webcam_io::maskCredentials("http://iphone:password@10.0.0.2:8080"), "http://***@10.0.0.2:8080");
+    EXPECT_EQ(webcam_io::maskCredentials("Trying rtsp://u:p@a/x and http://v:q@b/y"),
+              "Trying rtsp://***@a/x and http://***@b/y");
+}
+
+TEST(MaskCredentials, LeavesAddressesWithoutCredentialsAlone)
+{
+    EXPECT_EQ(webcam_io::maskCredentials("rtsp://192.168.1.10:554/stream=0"), "rtsp://192.168.1.10:554/stream=0");
+    EXPECT_EQ(webcam_io::maskCredentials("/dev/video0"), "/dev/video0");
+    EXPECT_EQ(webcam_io::maskCredentials("mail me at someone@example.com"), "mail me at someone@example.com");
+}
+
 }
 
 int main(int argc, char **argv)
