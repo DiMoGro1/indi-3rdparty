@@ -26,6 +26,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
+#include <libavutil/time.h>
 }
 
 namespace webcam_io
@@ -44,6 +45,19 @@ namespace webcam_io
  * no packet ready yet.
  */
 int readVideoFrame(AVFormatContext *format, AVCodecContext *codec, int videoStream, AVFrame *frame);
+
+/**
+ * Reads and drops the packets @p format holds already, so that the next read returns
+ * a current one. Reading stops at the first packet that takes @p staleMicroseconds or
+ * longer to arrive (a new packet, not one from the buffer), when the input has no
+ * packet ready, and at the first error, such as the end of a stream whose source has
+ * gone away.
+ *
+ * @param reads is set to the number of reads, the one that ended the loop included.
+ * @return 0, or the negative AVERROR code of the read that failed. AVERROR(EAGAIN)
+ * (no packet ready) is not an error here and returns 0.
+ */
+int dropBufferedPackets(AVFormatContext *format, double staleMicroseconds, unsigned int *reads);
 
 /**
  * Returns @p text with the user name and password of every URL in it replaced by

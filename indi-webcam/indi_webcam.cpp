@@ -1915,27 +1915,15 @@ bool indi_webcam::getStreamFrame()
 //That way we are sure to get the latest frames when exposing
 bool indi_webcam::flush_frame_buffer()
 {
-    int packetReceiveTime = -1;
-    int num = 0;
-    while(packetReceiveTime < bufferTimeout)
+    unsigned int num = 0;
+    int ret = webcam_io::dropBufferedPackets(pFormatCtx, bufferTimeout, &num);
+    if (ret < 0)
     {
-        num++;
-        struct timeval then;
-        gettimeofday(&then, nullptr);
-        AVPacket packet;
-        int ret = av_read_frame(pFormatCtx, &packet);
-        if(ret != 0) // Return value less than 0 means error
-        {
-            if(ret == AVERROR(EAGAIN)) //Leave the loop since the device is not available to give frames.
-                break;
-            char errbuff[200];
-            av_make_error_string(errbuff, 200, ret);
-            DEBUGF(INDI::Logger::DBG_SESSION, "FFMPEG Error while clearing buffer: %s.", errbuff);
-        }
-        struct timeval now;
-        gettimeofday(&now, nullptr);
-        packetReceiveTime = (now.tv_sec - then.tv_sec) * 1000000 + (now.tv_usec - then.tv_usec);
-        av_packet_unref(&packet);
+        // The next frame read meets the same error and reconnects the source.
+        char errbuff[200];
+        av_make_error_string(errbuff, 200, ret);
+        DEBUGF(INDI::Logger::DBG_SESSION, "FFMPEG Error while clearing buffer: %s.", errbuff);
+        return false;
     }
     DEBUGF(INDI::Logger::DBG_SESSION, "Buffer Cleared of %u stale frames.", num);
     return true;  //Buffer Cleared

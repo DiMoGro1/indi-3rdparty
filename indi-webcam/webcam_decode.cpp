@@ -53,6 +53,32 @@ int readVideoFrame(AVFormatContext *format, AVCodecContext *codec, int videoStre
     return ret;
 }
 
+int dropBufferedPackets(AVFormatContext *format, double staleMicroseconds, unsigned int *reads)
+{
+    *reads = 0;
+    AVPacket *packet = av_packet_alloc();
+    if (packet == nullptr)
+        return AVERROR(ENOMEM);
+
+    int ret = 0;
+    int64_t readTime = -1;
+    while (readTime < staleMicroseconds)
+    {
+        (*reads)++;
+        const int64_t then = av_gettime_relative();
+        ret = av_read_frame(format, packet);
+        readTime = av_gettime_relative() - then;
+        // An error ends the loop: at the end of a stream every read fails at once, so the
+        // loop would never meet a slow read.
+        if (ret < 0)
+            break;
+        av_packet_unref(packet);
+    }
+
+    av_packet_free(&packet);
+    return ret == AVERROR(EAGAIN) ? 0 : ret;
+}
+
 std::string maskCredentials(const std::string &text)
 {
     static const std::regex credentials("://[^/@\\s]*@");

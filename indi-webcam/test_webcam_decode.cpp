@@ -289,6 +289,55 @@ TEST_F(ReadVideoFrame, SkipsPacketsOfOtherStreams)
     av_frame_free(&frame);
 }
 
+using DropBufferedPackets = ReadVideoFrame;
+
+// A source that has gone away: every read fails at once with "End of file", so no read
+// is ever slow. The loop must end at the error instead of reading forever.
+TEST_F(DropBufferedPackets, StopsAtTheEndOfTheStream)
+{
+    ASSERT_NO_FATAL_FAILURE(open(0, true));
+    if (IsSkipped())
+        return;
+    Input in(path);
+    ASSERT_NE(in.format, nullptr);
+
+    unsigned int reads = 0;
+    EXPECT_EQ(webcam_io::dropBufferedPackets(in.format, 1e12, &reads), AVERROR_EOF);
+    // Every video and audio packet, and the read that met the end.
+    EXPECT_GE(reads, static_cast<unsigned int>(FRAMES + 1));
+    EXPECT_LE(reads, static_cast<unsigned int>(2 * FRAMES + 1));
+
+    // A second call at the end returns at once too.
+    EXPECT_EQ(webcam_io::dropBufferedPackets(in.format, 1e12, &reads), AVERROR_EOF);
+    EXPECT_EQ(reads, 1u);
+}
+
+// A slow packet is a current one: reading stops there, and only the packets read are dropped.
+TEST_F(DropBufferedPackets, StopsAtTheFirstSlowRead)
+{
+    ASSERT_NO_FATAL_FAILURE(open(0, false));
+    if (IsSkipped())
+        return;
+    Input in(path);
+    ASSERT_NE(in.format, nullptr);
+
+    unsigned int reads = 0;
+    // With a limit of 0 every read counts as slow, so the first one ends the loop.
+    EXPECT_EQ(webcam_io::dropBufferedPackets(in.format, 0, &reads), 0);
+    EXPECT_EQ(reads, 1u);
+
+    // One packet per frame (no B-frames, no audio): all but the first are still there.
+    AVPacket *packet = av_packet_alloc();
+    int left = 0;
+    while (av_read_frame(in.format, packet) == 0)
+    {
+        left++;
+        av_packet_unref(packet);
+    }
+    EXPECT_EQ(left, FRAMES - 1);
+    av_packet_free(&packet);
+}
+
 TEST(MaskCredentials, HidesUserAndPassword)
 {
     EXPECT_EQ(webcam_io::maskCredentials("rtsp://admin:secret@192.168.1.10:554/stream=0"),
