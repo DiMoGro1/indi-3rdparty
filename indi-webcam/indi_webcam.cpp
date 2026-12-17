@@ -1898,7 +1898,7 @@ bool indi_webcam::flush_frame_buffer()
         int ret = av_read_frame(pFormatCtx, &packet);
         if(ret != 0) // Return value less than 0 means error
         {
-            if(ret == -35) //Leave the loop since the device is not available to give frames.
+            if(ret == AVERROR(EAGAIN)) //Leave the loop since the device is not available to give frames.
                 break;
             char errbuff[200];
             av_make_error_string(errbuff, 200, ret);
@@ -1906,7 +1906,7 @@ bool indi_webcam::flush_frame_buffer()
         }
         struct timeval now;
         gettimeofday(&now, nullptr);
-        packetReceiveTime = now.tv_usec - then.tv_usec;
+        packetReceiveTime = (now.tv_sec - then.tv_sec) * 1000000 + (now.tv_usec - then.tv_usec);
         av_packet_unref(&packet);
     }
     DEBUGF(INDI::Logger::DBG_SESSION, "Buffer Cleared of %u stale frames.", num);
