@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.16)
 PROJECT(indi_webcam C CXX)
 
 set (WEBCAM_VERSION_MAJOR 1)
-set (WEBCAM_VERSION_MINOR 1)
+set (WEBCAM_VERSION_MINOR 2)
 
 LIST(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake_modules/")
 LIST(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../cmake_modules/")
@@ -48,7 +48,8 @@ include(CMakeCommon)
 
 ########### OpenCV ###############
 set(webcam_SRCS
-   ${CMAKE_CURRENT_SOURCE_DIR}/indi_webcam.cpp )
+   ${CMAKE_CURRENT_SOURCE_DIR}/indi_webcam.cpp
+   ${CMAKE_CURRENT_SOURCE_DIR}/webcam_decode.cpp )
 
 
 add_executable(indi_webcam_ccd ${webcam_SRCS})
@@ -59,3 +60,26 @@ install(TARGETS indi_webcam_ccd RUNTIME DESTINATION bin )
 
 install( FILES  ${CMAKE_CURRENT_BINARY_DIR}/indi_webcam.xml DESTINATION ${INDI_DATA_DIR})
 
+##############
+# Testing
+##############
+
+if (INDI_BUILD_UNITTESTS)
+    # Workaround for fixing a linking error caused by "-pie" flag in CMakeCommon
+    if (NOT APPLE)
+        set(CMAKE_EXE_LINKER_FLAGS "-Wl,-z,nodump -Wl,-z,noexecstack -Wl,-z,relro -Wl,-z,now")
+    endif ()
+
+    enable_testing()
+
+    find_package(GTest REQUIRED)
+
+    include_directories (${GTEST_INCLUDE_DIRS})
+
+    # The frame reader is tested without libindi and without a camera, on a video file the test writes.
+    add_executable(test-webcam-decode test_webcam_decode.cpp ${CMAKE_CURRENT_SOURCE_DIR}/webcam_decode.cpp)
+
+    target_link_libraries(test-webcam-decode ${FFMPEG_LIBRARIES} ${GTEST_LIBRARIES} ${CMAKE_THREAD_LIBS_INIT})
+
+    add_test(NAME webcam-decode COMMAND test-webcam-decode)
+endif()

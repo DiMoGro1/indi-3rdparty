@@ -38,6 +38,7 @@ extern "C" {
 #endif
 
 #include "config.h"
+#include "webcam_decode.h"
 
 static std::unique_ptr<indi_webcam> webcam(new indi_webcam());
 
@@ -1805,84 +1806,50 @@ void indi_webcam::updateVideoAdjustments()
 //It is used for both the streaming and exposing algorithms
 bool indi_webcam::getStreamFrame()
 {
-    AVPacket packet;
-    //If at first you don't succees to get a frame, try again.
-    int ret = -1;
-    while(ret < 0)
+    int tries = 0;
+    for (;;)
     {
-        int tries = 0;
-        while(tries < 10) //Try a maximum of 10 times before trying to reconnect the source
+        // One packet is not always a frame (metadata or audio packets of IP cameras, decoders that delay
+        // their frames): readVideoFrame() reads until the decoder returns one.
+        int ret = webcam_io::readVideoFrame(pFormatCtx, pCodecCtx, videoStream, pFrame);
+        if (ret == 0)
+            break;
+
+        //If at first you don't succeed to get a frame, try again: a maximum of 10 times before trying to reconnect the source
+        if (++tries < 10)
         {
-            ret = av_read_frame(pFormatCtx, &packet);
-            if(ret == 0)
-                break;
-            else
+            if (ret != AVERROR(EAGAIN)) // Don't display "Resource Temporarily Unavailable"
             {
-                if(ret != -35) // Don't display "Resource Temporarily Unavailable"
-                {
-                    char errbuff[200];
-                    av_make_error_string(errbuff, 200, ret);
-                    DEBUGF(INDI::Logger::DBG_SESSION, "FFMPEG Error: %d, %s.", ret, errbuff);
-                }
-                tries++;
-                usleep(bufferTimeout); //give it a moment, if it is unavailable
+                char errbuff[200];
+                av_make_error_string(errbuff, 200, ret);
+                DEBUGF(INDI::Logger::DBG_SESSION, "FFMPEG Error: %d, %s.", ret, errbuff);
             }
-        }
-        if(ret < 0) // If it still is not working after 10 tries, we should try reconnecting the source.
-        {
-            if(reconnectSource())
-            {
-                DEBUG(INDI::Logger::DBG_SESSION, "Device successfully reconnected.");
-                freeMemory();
-                //Try to set up streaming again, if there is an error, return
-                if(!setupStreaming())
-                {
-                    DEBUG(INDI::Logger::DBG_SESSION, "Error on Stream Setup.");
-                    return false;
-                }
-            }
-            else
-            {
-                DEBUG(INDI::Logger::DBG_SESSION, "Device did not reconnect after 10 tries.");
-                av_packet_unref(&packet);
-                return false;
-            }
-        }
-    }
-    if(packet.stream_index == videoStream)
-    {
-        int ret;
-        ret = avcodec_send_packet(pCodecCtx, &packet);
-        char errbuff[200];
-        av_make_error_string(errbuff, 200, ret);
-        if (ret < 0)
-        {
-            DEBUGF(INDI::Logger::DBG_SESSION, "Error sending a packet for decoding:%s", errbuff);
-            av_packet_unref(&packet);
-            return false;
-        }
-        while (ret >= 0)
-        {
-            ret = avcodec_receive_frame(pCodecCtx, pFrame);
-            if (ret == AVERROR(EAGAIN) || ret == AVERROR_EOF)
-                continue;
-            else if (ret < 0)
-            {
-                DEBUG(INDI::Logger::DBG_SESSION, "Error during decoding");
-                av_packet_unref(&packet);
-                return false;
-            }
-            // We have a frame at that point
-            // Convert the image from its native format to our output format
-            sws_scale(sws_ctx, (uint8_t const * const *)pFrame->data,
-                      pFrame->linesize, 0, pCodecCtx->height,
-                      pFrameOUT->data, pFrameOUT->linesize);
-            av_packet_unref(&packet);
-            return true;
+            usleep(bufferTimeout); //give it a moment, if it is unavailable
+            continue;
         }
 
+        if(!reconnectSource())
+        {
+            DEBUG(INDI::Logger::DBG_SESSION, "Device did not reconnect after 10 tries.");
+            return false;
+        }
+        DEBUG(INDI::Logger::DBG_SESSION, "Device successfully reconnected.");
+        freeMemory();
+        //Try to set up streaming again, if there is an error, return
+        if(!setupStreaming())
+        {
+            DEBUG(INDI::Logger::DBG_SESSION, "Error on Stream Setup.");
+            return false;
+        }
+        tries = 0;
     }
-    return false;
+
+    // We have a frame at that point
+    // Convert the image from its native format to our output format
+    sws_scale(sws_ctx, (uint8_t const * const *)pFrame->data,
+              pFrame->linesize, 0, pCodecCtx->height,
+              pFrameOUT->data, pFrameOUT->linesize);
+    return true;
 }
 
 //This will clear out the frame buffer of any unread frames.

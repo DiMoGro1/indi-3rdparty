@@ -50,5 +50,8 @@ jobs:
       - name: Test OCS driver with a mock controller
         run: ctest --test-dir build/indi-3rdparty/indi-ocs --output-on-failure -j4
 
+      - name: Test the frame reader of the Webcam driver
+        run: ctest --test-dir build/indi-3rdparty/indi-webcam --output-on-failure
+
       - name: Install INDI 3rd Party Drivers
         run: indi-3rdparty/scripts/indi-3rdparty-install.sh
