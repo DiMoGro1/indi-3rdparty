@@ -273,6 +273,10 @@ bool indi_webcam::ConnectToSource(std::string device, std::string source, int fr
 
     AVDictionary* options = nullptr;
     av_dict_set(&options, "timeout", stringffmpegTimeout, 0); //Timeout for open_input and for read_frame.  VERY important.
+    AVDictionary* userOptions = nullptr;
+    if(!ffmpegOptions.empty() && av_dict_parse_string(&userOptions, ffmpegOptions.c_str(), "=", " ,", 0) < 0)
+        LOGF_WARN("Cannot read the FFmpeg options \"%s\", they must be key=value pairs.", ffmpegOptions.c_str());
+    av_dict_copy(&options, userOptions, 0);
 
 #if LIBAVCODEC_VERSION_INT < AV_VERSION_INT(59, 0, 100)
     AVInputFormat *iformat = nullptr;
@@ -298,6 +302,13 @@ bool indi_webcam::ConnectToSource(std::string device, std::string source, int fr
         connect = avformat_open_input(&pFormatCtx, urlSource.c_str(), nullptr, &options );
     else
         connect = avformat_open_input(&pFormatCtx, source.c_str(), iformat, &options );
+    // After opening, avformat_open_input() leaves the options it did not use in the dictionary.
+    const AVDictionaryEntry *unused = nullptr;
+    while(connect == 0 && (unused = av_dict_get(options, "", unused, AV_DICT_IGNORE_SUFFIX)))
+        if(av_dict_get(userOptions, unused->key, nullptr, 0))
+            LOGF_WARN("The input does not know the FFmpeg option %s.", unused->key);
+    av_dict_free(&options);
+    av_dict_free(&userOptions);
     if (connect != 0)
     {
         char errbuff[200];
@@ -573,6 +584,11 @@ bool indi_webcam::initProperties()
 
     defineProperty(&TimeoutOptionsTP);
 
+    // Options for avformat_open_input(), e.g. rtsp_transport=tcp for IP cameras whose RTSP stream loses packets over UDP
+    FFmpegOptionsTP[0].fill("OPTIONS", "key=value ...", ffmpegOptions.c_str());
+    FFmpegOptionsTP.fill(getDeviceName(), "FFMPEG_OPTIONS", "FFmpeg Options", OPTIONS_TAB, IP_RW, 60, IPS_IDLE);
+    defineProperty(FFmpegOptionsTP);
+
     IUFillNumber(&PixelSizeT[0], "PIXEL_SIZE_um", "Pixel Size (µm)", "%.3f", 0, 50, 0.1, pixelSize);
     IUFillNumberVector(&PixelSizeTP, PixelSizeT, NARRAY(PixelSizeT), getDeviceName(), "PIXEL_SIZE",
                        "Pixel Size", OPTIONS_TAB, IP_RW, 0, IPS_IDLE);
@@ -699,6 +715,7 @@ bool indi_webcam::initProperties()
     loadConfig(true, PixelSizeTP.name);
     loadConfig(true, InputOptionsTP.name);
     loadConfig(true, TimeoutOptionsTP.name);
+    loadConfig(true, FFmpegOptionsTP.getName());
     loadConfig(true, OnlineInputOptionsP.name);
     loadConfig(true, URLPathTP.name);
     loadConfig(true, OnlineProtocolSelection.name);
@@ -1224,6 +1241,17 @@ bool indi_webcam::ISNewText (const char *dev, const char *name, char *texts[], c
             IDSetText (&OnlineInputOptionsP, nullptr);
             return true;
         }
+    }
+
+    if (FFmpegOptionsTP.isNameMatch(name))
+    {
+        FFmpegOptionsTP.update(texts, names, n);
+        ffmpegOptions = FFmpegOptionsTP[0].getText() ? FFmpegOptionsTP[0].getText() : "";
+        FFmpegOptionsTP.setState(IPS_OK);
+        FFmpegOptionsTP.apply();
+        if(isConnected() && !loadingSettings)
+            LOG_INFO("The FFmpeg options take effect at the next connection.");
+        return true;
     }
 
     if (!strcmp(name, URLPathTP.name) )
@@ -1950,6 +1978,7 @@ bool indi_webcam::saveConfigItems(FILE *fp)
     IUSaveConfigText(fp, &OnlineInputOptionsP);
     IUSaveConfigText(fp, &URLPathTP);
     IUSaveConfigNumber(fp, &TimeoutOptionsTP);
+    FFmpegOptionsTP.save(fp);
 
     return true;
 }

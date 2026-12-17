@@ -181,6 +181,9 @@ private:
 
     INumber TimeoutOptionsT[2] {};
     INumberVectorProperty TimeoutOptionsTP;
+    //Options for opening the input, "key=value" pairs such as "rtsp_transport=tcp"
+    INDI::PropertyText FFmpegOptionsTP {1};
+    std::string ffmpegOptions;
     INumber PixelSizeT[1] {};
     INumberVectorProperty PixelSizeTP;
     INumber VideoAdjustmentsT[3] {};

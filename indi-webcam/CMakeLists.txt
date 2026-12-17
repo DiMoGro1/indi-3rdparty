@@ -95,7 +95,7 @@ if (INDI_BUILD_UNITTESTS)
             endif()
         endforeach()
 
-        foreach(test camera_lost disconnect_during_exposure)
+        foreach(test camera_lost disconnect_during_exposure ffmpeg_options)
             add_test(NAME webcam-driver-${test}
                 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/webcam_driver_test.py
                         $<TARGET_FILE:indi_webcam_ccd> ${test})

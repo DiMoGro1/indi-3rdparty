@@ -25,13 +25,15 @@ DEVICE = "INDI Webcam"
 class FakeCamera:
     """A live YUV4MPEG2 stream over TCP, one stream per connection."""
 
-    def __init__(self, width=64, height=48, fps=10):
-        self.width, self.height, self.fps = width, height, fps
+    def __init__(self, width=64, height=48, fps=10, user_agent=None):
+        """With @user_agent the camera is an HTTP server that sends the stream only to
+        clients with this User-Agent and answers others with 403 Forbidden."""
+        self.width, self.height, self.fps, self.user_agent = width, height, fps, user_agent
         probe = socket.socket()
         probe.bind(("127.0.0.1", 0))
         self.port = probe.getsockname()[1]
         probe.close()
-        self.url = f"tcp://127.0.0.1:{self.port}"
+        self.url = f"http://127.0.0.1:{self.port}/stream" if user_agent else f"tcp://127.0.0.1:{self.port}"
         self.server = None
         self.clients = []
         self.lock = threading.Lock()
@@ -71,6 +73,18 @@ class FakeCamera:
         header = f"YUV4MPEG2 W{self.width} H{self.height} F{self.fps}:1 Ip A1:1 C420jpeg\n".encode()
         chroma = bytes([128]) * (self.width * self.height // 2)
         try:
+            if self.user_agent:
+                request = b""
+                while b"\r\n\r\n" not in request:
+                    data = client.recv(4096)
+                    if not data:
+                        return
+                    request += data
+                if f"\r\nUser-Agent: {self.user_agent}\r\n".encode() not in request:
+                    client.sendall(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                    client.close()
+                    return
+                client.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nConnection: close\r\n\r\n")
             client.sendall(header)
             n = 0
             while self.running:
@@ -222,9 +236,33 @@ def test_disconnect_during_exposure(driver):
         camera.close()
 
 
+def test_ffmpeg_options(driver):
+    """FFMPEG_OPTIONS reach avformat_open_input() and are saved with the configuration.
+    The camera is an HTTP server that sends its stream only to the User-Agent
+    "indi-webcam-test", which FFmpeg sends only with the option user_agent."""
+    options = "user_agent=indi-webcam-test,no_such_option=1"
+    camera = FakeCamera(user_agent="indi-webcam-test")
+    rig = Rig(driver)
+    try:
+        rig.connect(camera.url, fails=True)
+        rig.set(f"FFMPEG_OPTIONS.OPTIONS={options}")
+        rig.connect(camera.url)
+        check(True, "connecting works with the option user_agent and an unknown option")
+        check(rig.expose(0.1) == "Ok", "an exposure works")
+        rig.set("CONFIG_PROCESS.CONFIG_SAVE=On")
+        time.sleep(1)
+        rig.stop()
+        rig = Rig(driver, home=rig.home)
+        check(rig.get("FFMPEG_OPTIONS.OPTIONS") == options, "the options are restored from the configuration")
+    finally:
+        rig.close()
+        camera.close()
+
+
 TESTS = {
     "camera_lost": test_camera_lost,
     "disconnect_during_exposure": test_disconnect_during_exposure,
+    "ffmpeg_options": test_ffmpeg_options,
 }
 
 
