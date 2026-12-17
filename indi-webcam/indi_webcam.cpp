@@ -1370,8 +1370,20 @@ void indi_webcam::TimerHit()
 
         timeleft = CalcTimeLeft();
         PrimaryCCD.setExposureLeft(timeleft);
-        if(webcamStacking || !gotAnImageAlready)
-            grabImage(); //Note that this both starts and ends the exposure
+        //Note that this both starts and ends the exposure
+        if((webcamStacking || !gotAnImageAlready) && !grabImage())
+        {
+            // grabImage() has released the frames: the exposure cannot go on.
+            LOG_ERROR("Exposure failed: no frame could be read from the video source.");
+            if(stackBuffer)
+            {
+                free(stackBuffer);
+                stackBuffer = nullptr;
+            }
+            InExposure = false;
+            PrimaryCCD.setExposureFailed();
+            return;
+        }
 
         // The time left in the "exposure" is less than the time it takes to make an actual exposure
         // or the time left is less than the polling period, so get it now.
@@ -1492,6 +1504,8 @@ void indi_webcam::setImageDataValueFromFloat(int x, int y, float value, bool rou
 //This will take the final image stack and copy it back to the primary buffer for final download.
 void indi_webcam::copyFinalStackToPrimaryFrameBuffer()
 {
+    if(!stackBuffer || numberOfFramesInStack == 0)
+        return;
     int w = pCodecCtx->width  * ((PrimaryCCD.getNAxis() == 3) ? 3 : 1);
     int h = pCodecCtx->height;
     for (int i = 0; i < w * h; i++)
