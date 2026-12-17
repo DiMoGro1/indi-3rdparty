@@ -82,4 +82,24 @@ if (INDI_BUILD_UNITTESTS)
     target_link_libraries(test-webcam-decode ${FFMPEG_LIBRARIES} ${GTEST_LIBRARIES} ${CMAKE_THREAD_LIBS_INIT})
 
     add_test(NAME webcam-decode COMMAND test-webcam-decode)
+
+    # The driver itself runs in indiserver against a fake IP camera on 127.0.0.1.
+    if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        find_package(Python3 REQUIRED COMPONENTS Interpreter)
+        find_program(WEBCAM_INDISERVER indiserver)
+        find_program(WEBCAM_INDI_GETPROP indi_getprop)
+        find_program(WEBCAM_INDI_SETPROP indi_setprop)
+        foreach(tool WEBCAM_INDISERVER WEBCAM_INDI_GETPROP WEBCAM_INDI_SETPROP)
+            if(NOT ${tool})
+                message(FATAL_ERROR "Webcam tests require ${tool}; install indi-bin or disable INDI_BUILD_UNITTESTS")
+            endif()
+        endforeach()
+
+        foreach(test camera_lost)
+            add_test(NAME webcam-driver-${test}
+                COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/webcam_driver_test.py
+                        $<TARGET_FILE:indi_webcam_ccd> ${test})
+            set_tests_properties(webcam-driver-${test} PROPERTIES TIMEOUT 120)
+        endforeach()
+    endif()
 endif()

@@ -358,8 +358,7 @@ bool indi_webcam::ConnectToSource(std::string device, std::string source, int fr
 //It returns true if it was successful.
 bool indi_webcam::reconnectSource()
 {
-    int attempt = 0;
-    while(attempt < 10)
+    for(int attempt = 0; attempt < 10; attempt++)
     {
         if(ConnectToSource(videoDevice, videoSource, frameRate, videoSize, inputPixelFormat, url))
             return true;
@@ -1762,6 +1761,18 @@ bool indi_webcam::convertINDI_RGBtoFITS_RGB(uint8_t *originalImage, uint8_t *con
 //It is used for both the streaming and exposing algorithms
 bool indi_webcam::setupStreaming()
 {
+    // After a failed reconnect no decoder is open. Each exposure tries once to open the source again,
+    // so the driver recovers by itself when the camera comes back.
+    if(pCodecCtx == nullptr)
+    {
+        LOG_INFO("The video source is not open, trying to open it again.");
+        if(!ConnectToSource(videoDevice, videoSource, frameRate, videoSize, inputPixelFormat, url))
+        {
+            LOG_ERROR("The video source cannot be opened, the next exposure tries again.");
+            return false;
+        }
+    }
+
     // Determine required buffer size and allocate buffer for pframeRGB
     numBytes = av_image_get_buffer_size(out_pix_fmt, pCodecCtx->width, pCodecCtx->height, 1);
 
