@@ -1773,6 +1773,9 @@ bool indi_webcam::setupStreaming()
         }
     }
 
+    // The frames and the buffer of an earlier exposure (an aborted one, another output format) can have another size.
+    freeMemory();
+
     // Determine required buffer size and allocate buffer for pframeRGB
     numBytes = av_image_get_buffer_size(out_pix_fmt, pCodecCtx->width, pCodecCtx->height, 1);
 

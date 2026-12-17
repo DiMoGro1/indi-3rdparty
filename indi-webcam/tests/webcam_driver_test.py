@@ -202,8 +202,29 @@ def test_camera_lost(driver):
         camera.close()
 
 
+def test_disconnect_during_exposure(driver):
+    """A client disconnects during an 8 bit exposure, connects again and takes a 16 bit
+    one: the output buffer of the interrupted exposure is half the size the 16 bit
+    frame needs."""
+    camera = FakeCamera(640, 480)
+    rig = Rig(driver)
+    try:
+        rig.connect(camera.url)
+        rig.set("OUTPUT_FORMAT_OPTION.8 bit RGB=On")
+        rig.start_exposure(5)
+        rig.disconnect()
+        rig.connect(camera.url)
+        rig.set("OUTPUT_FORMAT_OPTION.16 bit RGB=On")
+        check(rig.expose(0.1) == "Ok", "a 16 bit exposure after an interrupted 8 bit one works")
+        check(rig.alive(), "the driver still answers")
+    finally:
+        rig.close()
+        camera.close()
+
+
 TESTS = {
     "camera_lost": test_camera_lost,
+    "disconnect_during_exposure": test_disconnect_during_exposure,
 }
 
 
